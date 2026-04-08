@@ -1,0 +1,19 @@
+{
+  "project_name": "",
+  "source_path": "",
+  "gitlab_project": "",
+  "source_infra": {
+    "compute": "",
+    "database": "",
+    "other": []
+  },
+  "target_infra": {
+    "compute": "",
+    "database": "",
+    "other": []
+  },
+  "profiles": [],
+  "created_at": "",
+  "status": "phase-1",
+  "phases_completed": []
+}
