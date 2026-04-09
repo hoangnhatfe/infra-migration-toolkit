@@ -68,23 +68,85 @@ Work in the source code directory (`source_path` from config).
 - Create/modify pipeline config (GitHub Actions, GitLab CI, etc.)
 - Test pipeline locally if possible
 
+### Step 2b: Write Playwright tests for this task
+
+Every task MUST have at least one Playwright test. Write tests BEFORE verifying (TDD for infra).
+
+**Database migration tasks** → `tests/e2e/migration/modules/{module}.spec.ts`:
+```typescript
+import { test, expect } from '@playwright/test';
+
+test.describe('Orders module (Aurora)', () => {
+  test('create order', async ({ request }) => {
+    const res = await request.post('/api/orders', { data: { productId: 'p1', quantity: 2 } });
+    expect(res.status()).toBe(201);
+    const order = await res.json();
+    expect(order.id).toBeTruthy();
+  });
+
+  test('list orders', async ({ request }) => {
+    const res = await request.get('/api/orders');
+    expect(res.status()).toBe(200);
+    const data = await res.json();
+    expect(Array.isArray(data)).toBeTruthy();
+  });
+
+  test('order relationships resolve', async ({ request }) => {
+    const res = await request.get('/api/orders/test-id?include=items');
+    expect(res.status()).toBe(200);
+    const order = await res.json();
+    expect(order.items).toBeDefined();
+  });
+});
+```
+
+**Compute migration tasks** → `tests/e2e/migration/infra/{component}.spec.ts`:
+```typescript
+test('ECS health check', async ({ request }) => {
+  const res = await request.get('/healthcheck');
+  expect(res.status()).toBe(200);
+});
+
+test('all API routes respond', async ({ request }) => {
+  const routes = ['/api/users', '/api/orders', '/api/products'];
+  for (const route of routes) {
+    const res = await request.get(route);
+    expect(res.ok()).toBeTruthy();
+  }
+});
+```
+
+**UI-impacting tasks** → `tests/e2e/migration/modules/{module}-ui.spec.ts`:
+```typescript
+test('dashboard loads with data after migration', async ({ page }) => {
+  await page.goto('/dashboard');
+  await expect(page.locator('table')).toBeVisible();
+  await expect(page.locator('tr')).toHaveCount({ minimum: 1 });
+});
+```
+
 ### Step 3: Test
 
-Run tests appropriate to the task:
+Run tests in order — **stop if any fail**:
+
 ```bash
-# Unit tests
+# 1. Baseline tests MUST still pass (regression check)
+npx playwright test tests/e2e/migration/baseline/
+
+# 2. Task-specific tests MUST pass
+npx playwright test tests/e2e/migration/modules/{module}.spec.ts
+# or
+npx playwright test tests/e2e/migration/infra/{component}.spec.ts
+
+# 3. Unit tests
 npm test
 
-# Docker build test
+# 4. Docker build test (if compute task)
 docker build -t test-app .
 docker run -p 3000:3000 test-app
-
-# Database migration test
-npx prisma migrate dev
-
-# Integration test against staging
-npm run test:integration
 ```
+
+**MR cannot be created if baseline tests fail.** If baseline tests break, fix the implementation — not the tests.
 
 ### Step 4: Create merge request
 

@@ -55,6 +55,27 @@ aws sts get-caller-identity
 
 Report any missing prerequisites. Do NOT proceed until all verified.
 
+### Step 2b: Setup Playwright
+
+If Playwright is not already in the project:
+
+```bash
+cd {source_path}
+npm init playwright@latest -- --yes --browser chromium --lang ts
+```
+
+This creates `playwright.config.ts`, `tests/` directory, and installs Chromium.
+
+Create the migration test directory:
+```bash
+mkdir -p {source_path}/tests/e2e/migration/{baseline,modules,infra,parity}
+```
+
+Verify:
+```bash
+npx playwright --version
+```
+
 ### Step 3: Create config directory and file
 
 ```bash
@@ -79,6 +100,12 @@ Write `migration.config.json`:
     "other": ["s3", "alb"]
   },
   "profiles": ["lambda-to-ecs", "dynamodb-to-aurora"],
+  "testing": {
+    "framework": "playwright",
+    "base_url_old": "http://localhost:3000",
+    "base_url_new": "http://localhost:3001",
+    "test_dir": "tests/e2e/migration"
+  },
   "created_at": "{DATE}",
   "status": "phase-2",
   "phases_completed": ["phase-1"]

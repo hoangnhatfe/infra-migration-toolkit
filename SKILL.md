@@ -19,11 +19,13 @@ Migrate cloud infrastructure incrementally — one task at a time, human-verifie
 2. **Graphify for deep analysis** — not just file listing. Maps which code touches which infrastructure service.
 3. **Epics → GitLab tickets** — structured breakdown synced to GitLab via pm-gitlab skill.
 4. **1 task at a time** — each change is small, testable, reversible, and human-reviewed before merge.
-5. **Files are memory** — all analysis, mappings, and plans stored in `.infra-migration/` inside the project directory.
+5. **Playwright E2E tests at every step** — baseline tests before migration, per-task tests during, full suite after.
+6. **Files are memory** — all analysis, mappings, and plans stored in `.infra-migration/` inside the project directory.
 
 ## Prerequisites
 
 - **Graphify**: `pip install graphifyy && graphify install` — codebase analysis
+- **Playwright**: `npm init playwright@latest` — E2E testing (baseline + per-task + parity)
 - **glab CLI**: `glab auth login` — GitLab integration (used by pm-gitlab skill)
 - **pm-gitlab skill**: installed in OpenClaw workspace — creates issues, milestones, labels
 - **AWS CLI**: configured with credentials — for DynamoDB/Lambda scanning
@@ -58,8 +60,9 @@ On session startup: read `migration.config.json`. If missing → run Phase 1. If
 ### Phase 1: INIT
 Prompt: `prompts/01-init.md`
 - Collect: source path, GitLab project, source infra, target infra
-- Verify: glab auth, source path exists, Graphify installed, AWS CLI configured
-- Save: `migration.config.json`
+- Setup Playwright: `npm init playwright@latest`, create test directory structure
+- Verify: glab auth, source path exists, Graphify installed, Playwright installed, AWS CLI configured
+- Save: `migration.config.json` (includes testing config)
 - **Runs once. All subsequent sessions skip this.**
 
 ### Phase 2: SCAN
@@ -68,7 +71,9 @@ Prompt: `prompts/02-scan.md`
 - Scan DynamoDB tables (via AWS CLI or code analysis): schemas, GSIs, access patterns
 - Scan Lambda functions: handlers, triggers, env vars, layers
 - Agent analyzes: which files import DynamoDB client, which are Lambda handlers, dependency chain
-- Output: `analysis/` directory
+- **Create baseline Playwright tests** for all critical flows (auth, CRUD per module, navigation)
+- Run baseline tests — all must pass before migration begins
+- Output: `analysis/` directory + `tests/e2e/migration/baseline/*.spec.ts`
 - **Human reviews analysis before proceeding**
 
 ### Phase 3: MAP INFRASTRUCTURE
@@ -115,13 +120,16 @@ Prompt: `prompts/07-execute-task.md`
 - Pick next unfinished task (or user specifies which)
 - Read relevant context: task description + schema mapping + infra mapping
 - Implement the change
-- Run tests
-- Create MR on GitLab
+- **Write Playwright test(s) for this task** (API test, UI test, or infra test)
+- Run baseline tests (must still pass) + task-specific tests (must pass)
+- Create MR on GitLab — **MR cannot be created if baseline tests fail**
 - **Human reviews MR before merge**
 
 ### Phase 8: VERIFY TASK (after merge)
 Prompt: `prompts/08-verify-task.md`
 - Verify change works in dev/staging
+- **Run full Playwright suite against staging** (baseline + modules + infra)
+- If any baseline test fails → revert merge, reopen task
 - Update GitLab issue status via glab
 - Update `progress.json`
 - Suggest next task
@@ -171,6 +179,9 @@ python3 scripts/sync_gitlab.py --plan .infra-migration/epic-plan.json --project 
 - **1 task = 1 MR** — never bundle multiple infrastructure changes
 - **Human reviews every phase gate** — no auto-proceeding past analysis, mapping, schema, or plan
 - **Human reviews every MR** — agent creates MR, human merges
+- **Baseline tests are sacred** — never modify baseline tests to make a migration pass. Fix the code.
+- **Every task adds at least 1 Playwright test** — no MR without a corresponding E2E test
+- **Baseline must pass before AND after every task** — regression = revert
 - **Config never re-asked** — read from `migration.config.json`
 - **Strangler fig pattern** — old and new run in parallel, migrate route by route
 - **Rollback plan per task** — each task description includes how to revert

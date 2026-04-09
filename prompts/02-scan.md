@@ -116,7 +116,75 @@ Combine Graphify output + manual analysis to create:
 
 Output: `.infra-migration/analysis/dependency-map.md`
 
-### Step 5: Update config status
+### Step 5: Create baseline Playwright tests
+
+Before any migration begins, record how the app works NOW. These tests become the regression suite — they must pass before AND after every task.
+
+Start the current app locally:
+```bash
+cd {source_path}
+npm run dev  # or however the app starts
+```
+
+Create baseline tests for each critical flow discovered during scanning:
+
+```
+tests/e2e/migration/baseline/
+├── health.spec.ts         ← API health check, basic connectivity
+├── auth.spec.ts           ← Login, logout, session persistence
+├── {module}.spec.ts       ← CRUD operations per module (1 file per module)
+└── navigation.spec.ts     ← Key page navigation, route loading
+```
+
+Example baseline test:
+```typescript
+// tests/e2e/migration/baseline/auth.spec.ts
+import { test, expect } from '@playwright/test';
+
+test('login with valid credentials', async ({ page }) => {
+  await page.goto('/login');
+  await page.fill('[name=email]', 'test@example.com');
+  await page.fill('[name=password]', 'testpass');
+  await page.click('button[type=submit]');
+  await expect(page).toHaveURL('/dashboard');
+});
+
+test('unauthorized access redirects to login', async ({ page }) => {
+  await page.goto('/dashboard');
+  await expect(page).toHaveURL(/\/login/);
+});
+```
+
+Example API baseline test:
+```typescript
+// tests/e2e/migration/baseline/orders.spec.ts
+import { test, expect } from '@playwright/test';
+
+test('GET /api/orders returns list', async ({ request }) => {
+  const res = await request.get('/api/orders');
+  expect(res.status()).toBe(200);
+  const data = await res.json();
+  expect(Array.isArray(data)).toBeTruthy();
+});
+
+test('POST /api/orders creates order', async ({ request }) => {
+  const res = await request.post('/api/orders', {
+    data: { productId: 'test-123', quantity: 1 }
+  });
+  expect(res.status()).toBe(201);
+});
+```
+
+Run all baseline tests — they MUST all pass:
+```bash
+npx playwright test tests/e2e/migration/baseline/
+```
+
+If any fail → fix the test (not the app). These tests document current behavior, including quirks.
+
+Output: `tests/e2e/migration/baseline/*.spec.ts` (all passing)
+
+### Step 6: Update config status
 
 ```json
 { "status": "phase-3", "phases_completed": ["phase-1", "phase-2"] }

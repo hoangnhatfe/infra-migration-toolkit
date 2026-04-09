@@ -57,6 +57,36 @@ npm test -- --grep "{module name}"
 # Call same endpoint on Lambda version and ECS version, diff responses
 ```
 
+### Step 2b: Run full Playwright suite against staging
+
+After infra-level checks pass, run the complete E2E suite:
+
+```bash
+BASE_URL=https://staging.example.com npx playwright test tests/e2e/migration/
+```
+
+This runs:
+- **Baseline tests** → verify no regression from the merged change
+- **Module tests** → verify the migrated module works
+- **Infra tests** → verify compute/network layer
+
+**If any baseline test fails** → the merge introduced a regression. Action:
+1. Do NOT close the GitLab issue
+2. Revert the merge or create a hotfix
+3. Reopen the task with a note about what broke
+4. Do NOT proceed to the next task
+
+**Optional — Parity test** (run against both old and new):
+```bash
+# Test against old system (Lambda)
+BASE_URL=http://old-system.example.com npx playwright test tests/e2e/migration/parity/
+
+# Test against new system (ECS)
+BASE_URL=http://new-system.example.com npx playwright test tests/e2e/migration/parity/
+
+# Compare results — both should pass
+```
+
 ### Step 3: Update GitLab issue
 
 ```bash
